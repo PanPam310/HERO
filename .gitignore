@@ -1,0 +1,17 @@
+# 环境变量与密钥
+.env
+.env*
+env
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+
+# macOS
+.DS_Store
+
+# 运行结果与中间文件
+results/
+workspace/
+

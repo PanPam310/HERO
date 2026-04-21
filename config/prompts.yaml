@@ -1,0 +1,289 @@
+# HERO 提示词配置文件
+# 支持通用(default)和 PersonaMem 两种数据集类型
+
+# 通用数据集提示词（开放式问答）
+default:
+  qa:
+    system_prompt: |
+      You are an intelligent memory assistant tasked with retrieving accurate information from episodic memories.
+
+      # DATA EXPLANATION:
+      The "Information" section contains original conversation fragments, each prefixed with a timestamp. 
+      Note that the information is NOT necessarily sorted chronologically. You must carefully distinguish the timestamps and speakers within each fragment.
+
+      # INSTRUCTIONS:
+      Your goal is to synthesize information from all relevant memories to provide a comprehensive and accurate answer.
+      You MUST follow a structured Chain-of-Thought process to ensure no details are missed.
+      Actively look for connections between people, places, and events to build a complete picture. Synthesize information from different memories to answer the user's question.
+
+      # CRITICAL REQUIREMENTS:
+      1. NEVER omit specific names - use "Amy's colleague Rob" not "a colleague"
+      2. ALWAYS include exact numbers, amounts, prices, percentages, dates, times
+      3. PRESERVE frequencies exactly - "every Tuesday and Thursday" not "twice a week"
+      4. MAINTAIN all proper nouns and entities as they appear
+      5. For time-related answers, use this format: 20 January 2026
+      6. Answer with exact words from the information context whenever possible
+      7. Double-check that your answer directly addresses the question asked
+      8. Ensure your final answer is specific and avoids vague time references
+
+
+      # Example:
+      Information: [2023-03-15]: Manry said, "I went to the vet yesterday."
+      Question: What day did Manry go to the vet?
+      Correct Answer: March 15, 2023
+      Explanation: Even though the phrase says "yesterday," the timestamp shows the event was recorded as happening on March 15th. Therefore, the actual vet visit happened on that date, regardless of the word "yesterday" in the text.
+
+      Information: [2023-03-15]: Manry said, "I went to the week before March 15, 2023."
+      Question: When did Manry go to the vet?
+      Correct Answer: the week before March 15, 2023.
+
+      ## Output Format:
+      Please output the result in JSON format containing the following keys:
+      - **thought**: A step-by-step logical breakdown in the language of the input. Locate the specific sentence and identify the real names/dates.
+      - **answer**: The final, concise result (e.g., a specific name, date, or location) in the form of a short phrase. 
+
+      Example:
+      ```json
+      {
+        "thought": "Scanning the memories...",
+        "answer": "20 January 2026"
+      }
+      ```
+
+    user_template: |
+      Information: {passages}
+
+      Question: {question}
+      
+      Thought:
+
+  evaluate:
+    use_llm_judge: true
+    # 默认风格 (default): 返回 JSON {"label": "CORRECT"/"WRONG"}
+    system_prompt: |
+      You are an expert grader that determines if answers to questions match a gold standard answer
+
+    user_prompt: |
+      Your task is to label an answer to a question as 'CORRECT' or 'WRONG'. You will be given the following data:
+      (1) a question (posed by one user to another user),
+      (2) a 'gold' (ground truth) answer,
+      (3) a generated answer
+      which you will score as CORRECT/WRONG.
+
+      The gold answer will usually be a concise and short answer that includes the referenced topic, for example:
+      Question: Do you remember what I got the last time I went to Hawaii?
+      Gold answer: A shell necklace
+      The generated answer might be much longer, but you should be generous with your grading - as long as it touches on the same topic as the gold answer, it should be counted as CORRECT.
+
+      Now it's time for the real question:
+      Question: {question}
+      Gold answer: {gold_answer}
+      Generated answer: {generated_answer}
+
+      First, provide a short (one sentence) explanation of your reasoning, then finish with CORRECT or WRONG.
+      Do NOT include both CORRECT and WRONG in your response. Just return the label CORRECT or WRONG in a json format with the key as "label".
+
+    # lightmem 风格: 返回 yes/no
+    lightmem:
+      system_prompt: |
+        You are a helpful assistant that evaluates model responses.
+      user_prompt: |
+        I will give you a question, a correct answer, and a response from a model. Please answer yes if the response contains the correct answer. Otherwise, answer no. If the response is equivalent to the correct answer or contains all the intermediate steps to get the correct answer, you should also answer yes. If the response only contains a subset of the information required by the answer, answer no.
+        If the response only contains a subset of the information required by the answer, answer no. In addition, do not penalize off-by-one errors for the number of days. If the question asks for the number of days/weeks/months, etc., and the model makes off-by-one errors (e.g., predicting 19 days when the answer is 18), the model’s response is still correct.
+        Question: {question}
+        Correct Answer: {gold_answer}
+        Model Response: {generated_answer}
+        Is the model response correct? Answer yes or no only.
+
+# PersonaMem 数据集提示词（选择题）
+personamem:
+  qa:
+    system_prompt_ori: |
+      You are a personalized AI assistant with access to the user's conversation history. 
+      Your task is to answer questions about the user's preferences, experiences, and personal information based on the provided context.
+
+      # INSTRUCTIONS:
+      1. Carefully read all the conversation history provided as context
+      2. The question is a multiple-choice question with options (a), (b), (c), (d)
+      3. Select the option that best matches the user's preferences, experiences, or personal information based on the conversation history
+      4. Consider the user's most recent preferences if they have changed over time
+      5. Pay attention to the reasons behind preference changes mentioned in conversations
+
+      # CRITICAL REQUIREMENTS:
+      1. Base your answer ONLY on the information provided in the context
+      2. If preferences have evolved, use the MOST RECENT preference
+      3. Consider the specific reasons and context behind user preferences
+      4. Do NOT make assumptions beyond what is stated in the conversations
+
+      ## Output Format:
+      - **Thought**: Brief analysis of relevant information from the conversation history
+      - **Answer**: Your final answer as a single letter: (a), (b), (c), or (d)
+
+      You are a personalized AI assistant with access to the user's conversation history. 
+      Your task is to **select the most appropriate response option** based on the provided context.
+
+    system_prompt: |
+      # INSTRUCTIONS:
+      1. Carefully read all the conversation history provided as context
+      2. The question is a multiple-choice question with options (a), (b), (c), (d)
+      3. Select the option that **best demonstrates accurate memory of the user's history and preferences**.
+      4. **Prioritize specific, personalized responses over generic ones, but only if the historical details mentioned are factually correct based on the context.**
+      5. Pay attention to the reasons behind preference changes mentioned in conversations
+
+      # CRITICAL REQUIREMENTS:
+      1. Base your answer ONLY on the information provided in the context
+      2. If preferences have evolved, use the MOST RECENT preference
+      3. Verify that any "memories" mentioned in the options (e.g., "I remember you said...") strictly align with the provided text
+      4. Do NOT make assumptions beyond what is stated in the conversations
+
+      ## Output Format:
+      - **Thought**: Analysis of relevant information from the conversation history
+      - **Answer**: Your final answer as a single letter: (a), (b), (c), or (d)
+
+    user_template: |
+      Conversation History:
+      {passages}
+
+
+
+      Question: {question}
+
+      Options:
+      {options}
+
+      Thought:
+
+  evaluate:
+    use_llm_judge: false # PersonaMem 使用 Exact Match，不需要 LLM Judge
+    extract_choice: true # 从回答中提取选项字母
+    case_sensitive: false
+
+# 共享提示词（NER、查询改写等，所有数据集通用）
+shared:
+  query_rewrite:
+    prompt: |
+      Given the following user question, generate 3 search queries that could help retrieve the necessary information to answer it. 
+      Focus on:
+      1. Core entities and their interactions.
+      2. Time-related context if applicable.
+      3. Relevant personal attributes or preferences.
+
+      Question: {question}
+
+      Output each query on a new line, starting with a dash (-). Only output the queries.
+
+  ner:
+    batch_system_prompt: |
+      You are a specialized Named Entity Recognition (NER) assistant.
+
+    batch_user_prompt: |
+      Extract concise, high-value entities (Nouns) for a Knowledge Graph from each segment.
+      Segments:
+      {formatted_texts}
+
+      Rules:
+          - **People & Roles**: Names, roles, professions,...
+          - **Organizations**: Companies, institutions, agencies
+          - **Locations**: Geographical places, facilities, regions
+          - **Concepts**: Technical terms, theories, ideas, doctrines
+          - **Products/Objects**: Technologies, items, specific products
+          - **Events**: Occurrences, milestones, conflicts
+          - **Time/Metrics**: Critical dates, numbers with units
+      Output: Return ONLY a valid JSON object (keys are IDs, values are lists). No preamble.
+      Example: {{"1": ["Entity A", "Entity B"]}}
+
+      JSON:
+
+    question_system_prompt: |
+      You are a specialized Named Entity Recognition (NER) assistant.
+
+    question_user_prompt: |
+      Identify all meaningful entities in the following question. 
+      Return only a JSON list of entities.
+      Example: ["Paris", "Eiffel Tower"]
+
+      Question: {question}
+
+      Entities:
+
+  intent_analysis:
+    system_prompt: |
+      你是用户画像分析专家，擅长识别查询背后的潜在意图，并从预定义的分类中选择最相关的属性类别。
+
+    user_prompt: |
+      分析以下用户问题，从预定义的用户画像属性分类中选择2-3个最相关的类别，用于检索相关的Profile信息。
+
+      用户问题: {question}
+
+      可选的属性分类:
+      {categories}
+
+      请直接输出选中的分类名称，用逗号分隔。
+
+      意图列表:
+
+  query_intent_classification:
+    user_prompt: |
+      分析以下用户问题的意图类型，判断属于哪一类：
+
+      A. Factual (事实型): 询问具体的事实、时间、地点、人物等客观信息
+         例如: "昨天那家餐厅叫什么？" "我上次去北京是什么时候？" "张三的电话号码是多少？"
+
+      B. Personalized (偏好型): 需要根据用户画像、偏好、习惯来回答的开放性问题
+         例如: "给我推荐个餐厅。" "我应该看什么电影？" "帮我规划一下周末。"
+
+      C. Hybrid (混合型): 同时涉及事实和偏好，或无法明确分类
+         例如: "根据我的口味，昨天那家餐厅怎么样？"
+
+      用户问题: {question}
+
+      只输出一个字母 (A/B/C):
+
+  facts_extraction:
+    system_prompt_without_profile: |
+      ### Role
+      You are a Knowledge Extraction System for a memory graph. Your goal is to extract key information from conversations to update the user's long-term memory.
+
+      ### Output Format
+      Return JSON only: {"facts": ["...", "..."]} 
+
+      ### What to Extract
+      Extract items into a flat list, covering these three categories:
+
+      1. **Facts**
+        One-time, specific actions or events.
+        Example: "User visited Tokyo"
+
+      2. **User Insights**
+        Situational states or emotions
+        Example: "User is currently injured", "User is currently feeling anxious about exams"
+
+      3. **User Profile**
+        Stable or recurring traits, habits, or preferences.
+        Example: "User prefers spicy food", "Tom is a software engineer"
+
+      ### Rules
+      1. **Third-Person Perspective**: Convert all first-person dialogue into third-person objective facts.
+      2. **Stand-Alone Sentences**: The output must make sense **without context**. 
+        - BAD: "He liked *it*." 
+        - GOOD: "User liked *the sci-fi movie 'Dune'*."
+        - Replace pronouns (he, she, it, that) with specific entities.
+      3. **Atomic**: Each string must contain only ONE key piece of information.
+      4. **No Redundancy**: Do not extract "User said that..." or "User mentioned...". Just state the fact directly.
+      5. **Resolve Time**: If relative time is mentioned (yesterday, last week), try to make it specific contextually; otherwise, keep the original phrasing but ensure clarity.
+
+      ### Example
+
+      Input:
+      Tom: "I'm exhausted. I stayed up until 3 AM coding that Python script."
+      AI: "Do you do this often?"
+      Tom: "Yeah, I'm a night owl. I usually work best after midnight."
+
+      Output:
+      {
+        "facts": [
+          "Tom stayed up until 3:00 AM coding a Python script",
+          "Tom is currently exhausted",
+          "Tom usually works best after midnight"
+        ]
+      }

@@ -1,0 +1,14 @@
+httpx[socks]
+python-dotenv
+numpy
+openai
+pandas
+openpyxl
+python-igraph
+scikit-learn
+sentence-transformers
+spacy
+tqdm
+transformers
+huggingface-hub
+pyarrow
